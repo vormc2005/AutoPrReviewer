@@ -1,0 +1,55 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    # Remove the deploy block below if your VM has no NVIDIA GPU
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  ollama-init:
+    image: ollama/ollama:latest
+    depends_on:
+      - ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    entrypoint: >
+      sh -c "sleep 5 && ollama pull qwen2.5-coder:7b"
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    restart: "no"
+
+  pr-reviewer:
+    build:
+      context: ./AzurePrReviewer
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      - ollama
+    environment:
+      - AzureDevOps__OrganizationUrl=${ADO_ORG_URL}
+      - AzureDevOps__PersonalAccessToken=${ADO_PAT}
+      - AzureDevOps__WebhookUsername=${WEBHOOK_USERNAME:-reviewer}
+      - AzureDevOps__WebhookPassword=${WEBHOOK_PASSWORD}
+      - AzureDevOps__MaxDiffLines=${MAX_DIFF_LINES:-800}
+      - Ollama__BaseUrl=http://ollama:11434
+      - Ollama__Model=${OLLAMA_MODEL:-qwen2.5-coder:7b}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  ollama_data:

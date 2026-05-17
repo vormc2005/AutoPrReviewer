@@ -1,0 +1,6 @@
+@AzurePrReviewer_HostAddress = http://localhost:5176
+
+GET {{AzurePrReviewer_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
